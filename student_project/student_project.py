@@ -38,11 +38,32 @@ def load_data(path=None):
     """
     # Helpful explicit error rather than returning None
     # Students should implement the loading logic described above.
-    raise NotImplementedError(
-        "load_data() is not implemented. Please load 'student-mat-mini.csv' (repo root) "
-        "or 'datasets/student-mat-mini.csv' and return a pandas DataFrame. "
-        "See scripts/generate_mini_dataset.py for generating the mini CSV."
-    )
+    if path is None:
+        paths = [
+            "student-mat-mini.csv",
+            "datasets/student-mat-mini.csv",
+            "datasets/student-mat.csv",
+            "student-mat.csv"
+        ]
+        for p in paths:
+            if Path(p).exists():
+                path = p
+                break
+        else:
+            raise FileNotFoundError("No suitable dataset found.")
+
+    if not Path(path).exists():
+        raise FileNotFoundError(f"Specified path does not exist: {path}")
+    
+    with open(path) as f:
+        first_line = f.readline()
+    if ";" in first_line:
+        sep = ";"
+    else:
+        sep = ","
+
+    return pd.read_csv(path, sep=sep)
+    
 
 
 # -------------------------
@@ -55,8 +76,12 @@ def summary_stats():
 
     TODO: implement using load_data().
     """
-    raise NotImplementedError("summary_stats() not implemented. Compute mean_G3 and median_absences.")
-
+    df = load_data()
+    return {
+        "mean_G3": df["G3"].mean(),
+        "median_absences": df["absences"].median()
+    }
+    
 
 def compute_correlations():
     """
@@ -64,8 +89,8 @@ def compute_correlations():
 
     TODO: implement using load_data().
     """
-    raise NotImplementedError("compute_correlations() not implemented. Return df.corr(numeric_only=True).")
-
+    df = load_data()
+    return df.corr(numeric_only=True)
 
 def preprocess_data(df):
     """
