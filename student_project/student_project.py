@@ -106,8 +106,18 @@ def preprocess_data(df):
 
     NOTE: Tests assert target is exactly (G3 < 10) and will fail if you change it.
     """
-    raise NotImplementedError("preprocess_data(df) not implemented. See docstring for expected contract.")
+    df = df.copy()
+    df["at_risk"] = (df["G3"] < 10).astype(int)
+    df = df.drop(columns=["G1", "G2", "G3"])
 
+    df = pd.get_dummies(df, drop_first=True)
+
+    df = df.fillna(df.median())
+
+    numeric_cols = df.select_dtypes(include=["number"]).columns.drop("at_risk")
+    df[numeric_cols] = (df[numeric_cols] - df[numeric_cols].min()) / (df[numeric_cols].max() - df[numeric_cols].min())
+
+    return df
 
 # -------------------------
 # Section B: Gradient Boosting Pipeline (Broken starter)
@@ -125,16 +135,23 @@ def train_gb_pipeline(X_train=None, y_train=None):
     try:
         from sklearn.pipeline import Pipeline
         from sklearn.ensemble import GradientBoostingClassifier
+        from sklearn.compose import ColumnTransformer
+        from sklearn.preprocessing import MinMaxScaler
     except Exception:
         raise NotImplementedError("sklearn not available in the environment; install dependencies.")
 
-    # Intentionally bare-bones pipeline (not fitted) so students must build preprocessor + fit
-    model = Pipeline([("classifier", GradientBoostingClassifier())])
-    # The correct implementation should construct and include a named "preprocessor"
-    # and call model.fit(X_train, y_train) before returning.
-    raise NotImplementedError(
-        "train_gb_pipeline() not implemented. Build a pipeline with a 'preprocessor' step and fit it."
-    )
+    columns = list(X_train.columns)
+    preprocessor = ColumnTransformer([("scale", MinMaxScaler(), columns)])
+    
+    classifier = GradientBoostingClassifier(random_state=42)
+    
+    model = Pipeline([
+        ("preprocessor", preprocessor),
+        ("classifier", classifier)
+    ])
+    
+    model.fit(X_train, y_train)
+    return model
 
 
 # -------------------------
@@ -148,14 +165,60 @@ class DecisionTree:
         """
         self.max_depth = max_depth
         self.tree = None
+        
+    def gini(self, y):
+        p = sum(y) / len(y)
+        return 1 - p * p - (1 - p) * (1 - p)
+    
+    def build(self, X, y, depth):
+        if sum(y) > len(y) / 2:
+            majority = 1
+        else:
+            majority = 0
+
+        if self.gini(y) == 0 or depth == self.max_depth:
+            return {"label": majority}
+
+        best_col = None
+        best_threshold = None
+        best_score = self.gini(y)
+        for col in range(X.shape[1]):
+            for threshold in set(X[:, col]):
+                left = X[:, col] <= threshold
+                right = X[:, col] > threshold
+                if sum(left) == 0 or sum(right) == 0:
+                    continue
+                score = (sum(left) * self.gini(y[left]) + sum(right) * self.gini(y[right])) / len(y)
+                if score < best_score:
+                    best_score = score
+                    best_col = col
+                    best_threshold = threshold
+
+        if best_col is None:
+            return {"label": majority}
+
+        left = X[:, best_col] <= best_threshold
+        right = X[:, best_col] > best_threshold
+        return {"col": best_col, "threshold": best_threshold,
+                "left": self.build(X[left], y[left], depth + 1),
+                "right": self.build(X[right], y[right], depth + 1)}
 
     def fit(self, X, y):
         """Student: implement recursive split building and store in self.tree"""
-        raise NotImplementedError("DecisionTree.fit not implemented (student task)")
+        self.tree = self.build(np.array(X, dtype=float), np.array(y), 0)
 
     def predict(self, X):
         """Student: implement prediction traversal using self.tree"""
-        raise NotImplementedError("DecisionTree.predict not implemented (student task)")
+        predictions = []
+        for row in np.array(X, dtype=float):
+            node = self.tree
+            while "left" in node:
+                if row[node["col"]] <= node["threshold"]:
+                    node = node["left"]
+                else:
+                    node = node["right"]
+            predictions.append(node["label"])
+        return predictions
 
 
 class RandomForest:
@@ -174,8 +237,35 @@ class RandomForest:
 
     def fit(self, X, y):
         """Student: implement bagging + DecisionTree training"""
-        raise NotImplementedError("RandomForest.fit not implemented (student task)")
+        X = np.array(X, dtype=float)
+        y = np.array(y)
+
+        if self.sample_size is None:
+            size = len(X)
+        else:
+            size = self.sample_size
+
+        rng = np.random.RandomState(self.random_state)
+        self.trees = []
+        for i in range(self.n_estimators):
+            rows = rng.choice(len(X), size, replace=True)
+            tree = DecisionTree(max_depth=self.max_depth)
+            tree.fit(X[rows], y[rows])
+            self.trees.append(tree)
 
     def predict(self, X):
         """Student: implement majority-vote across self.trees"""
-        raise NotImplementedError("RandomForest.predict not implemented (student task)")
+        all_preds = []
+        for tree in self.trees:
+            all_preds.append(tree.predict(X))
+
+        predictions = []
+        for i in range(len(X)):
+            votes = 0
+            for preds in all_preds:
+                votes = votes + preds[i]
+            if votes > len(self.trees) / 2:
+                predictions.append(1)
+            else:
+                predictions.append(0)
+        return predictions
