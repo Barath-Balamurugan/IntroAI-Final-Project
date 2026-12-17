@@ -26,16 +26,13 @@ def train_models(X_train, y_train, X_test):
   gb = train_gb_pipeline(X_train, y_train)
   gb_pred = gb.predict(X_test)
 
-
   rf = train_rf(X_train, y_train)
 
   rf_pred = rf.predict(X_test)
 
-
   lr = LogisticRegression(max_iter=1000)
   lr.fit(X_train, y_train)
   lr_pred = lr.predict(X_test)
-
 
   predictions = pd.DataFrame({
       "GB": gb_pred,
@@ -56,7 +53,6 @@ def feature_selection():
           X, y, test_size=0.3, random_state=seed, stratify=y
       )
 
-
       X_train = pd.get_dummies(X_train, dtype=int)
       X_test = pd.get_dummies(X_test, dtype=int)
 
@@ -66,7 +62,6 @@ def feature_selection():
       # Find feature importance using Phase 1 Gradient Boosting
       model = train_gb_pipeline(X_train, y_train)
       importance = model.named_steps["classifier"].feature_importances_
-
 
       scores = pd.Series(importance, index=X_train.columns)
       scores = scores.sort_values(ascending=False)
@@ -80,9 +75,7 @@ def feature_selection():
       X_train_new = X_train[columns]
       X_test_new = X_test[columns]
 
-
       gb = train_gb_pipeline(X_train_new, y_train)
-
 
       rf = RandomForest(
         n_estimators=5,
@@ -93,14 +86,11 @@ def feature_selection():
 
       rf.fit(X_train_new, y_train)
 
-
       gb_pred = gb.predict(X_test_new)
       rf_pred = rf.predict(X_test_new)
 
-
       gb_scores.append(f1_score(y_test, gb_pred))
       rf_scores.append(f1_score(y_test, rf_pred))
-
 
     gb_avg = sum(gb_scores) / len(gb_scores)
     rf_avg = sum(rf_scores) / len(rf_scores)
@@ -122,11 +112,9 @@ def stacking():
       X, y, test_size=0.3, random_state=seed, stratify=y
     )
 
-
     folds = StratifiedKFold(
       n_splits=5, shuffle=True, random_state=seed
     )
-
 
     meta_train = np.zeros((len(X_train), 3))
 
@@ -136,14 +124,12 @@ def stacking():
       y_fold_train = y_train.iloc[train_index]
       X_fold_val = X_train.iloc[val_index]
 
-
       X_fold_train = pd.get_dummies(X_fold_train, dtype=int)
       X_fold_val = pd.get_dummies(X_fold_val, dtype=int)
 
       X_fold_val = X_fold_val.reindex(
           columns=X_fold_train.columns, fill_value=0
       )
-
 
       predictions = train_models(
           X_fold_train, y_fold_train, X_fold_val
@@ -152,19 +138,15 @@ def stacking():
       # Store predictions in their original positions
       meta_train[val_index] = predictions.to_numpy()
 
-
     meta_model = LogisticRegression(max_iter=1000, class_weight='balanced')
     meta_model.fit(meta_train, y_train)
-
 
     X_train = pd.get_dummies(X_train, dtype=int)
     X_test = pd.get_dummies(X_test, dtype=int)
 
     X_test = X_test.reindex(columns=X_train.columns, fill_value=0)
 
-
     meta_test = train_models(X_train, y_train, X_test)
-
 
     stacking_pred = meta_model.predict(meta_test.to_numpy())
 
@@ -204,26 +186,21 @@ def online_learning():
         X, y, train_size=0.3, random_state=seed, stratify=y
     )
 
-
     X_base = pd.get_dummies(X_base, dtype=int)
     X_new = pd.get_dummies(X_new, dtype=int)
 
     X_new = X_new.reindex(columns=X_base.columns, fill_value=0)
 
-
     gb = train_gb_pipeline(X_base, y_base)
     rf = train_rf(X_base, y_base)
 
-
     gb_weight = 0.5
     rf_weight = 0.5
-
 
     gb_mistakes = 0
     rf_mistakes = 0
     fixed_mistakes = 0
     online_mistakes = 0
-
 
     fixed_predictions = []
     online_predictions = []
@@ -236,7 +213,6 @@ def online_learning():
     for i in range(batches):
       X_batch = X_new.iloc[batch_indices[i]]
       y_batch = y_new.iloc[batch_indices[i]]
-
 
       gb_pred = gb.predict(X_batch)
       rf_pred = rf.predict(X_batch)
@@ -256,7 +232,6 @@ def online_learning():
         else:
           online_pred = rf_pred[j]
 
-
         actual = y_batch.iloc[j]
 
         fixed_predictions.append(fixed_pred)
@@ -272,7 +247,6 @@ def online_learning():
           rf_weight = rf_weight * beta
           rf_mistakes += 1
 
-
         if fixed_pred != actual:
           fixed_mistakes += 1
 
@@ -284,7 +258,6 @@ def online_learning():
 
         gb_weight = gb_weight / total_weight
         rf_weight = rf_weight / total_weight
-
 
       fixed_scores[i] += f1_score(actual_labels, fixed_predictions)
       online_scores[i] += f1_score(actual_labels, online_predictions)
@@ -298,10 +271,8 @@ def online_learning():
       fixed_regrets[i] += fixed_regret
       online_regrets[i] += online_regret
 
-
       students_seen = len(actual_labels)
       average_regrets[i] += online_regret / students_seen
-
 
   for i in range(batches):
     fixed_avg = fixed_scores[i] / len(online_seeds)
